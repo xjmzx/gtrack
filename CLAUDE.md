@@ -199,6 +199,15 @@ its own default independently. What remains is that a decision still has to be
 replicated per box, which is the residual cost of keeping both kinds in one
 file.
 
+**Entries in `archived` and `no_push` may be root-qualified (0.1.19).** A
+bare `ndisc` names every repo of that name; `ngit/ndisc` names only the one
+under the root whose heading is `ngit` (`config::entry_names`). It exists for a
+GitHub checkout and its nostr mirror sharing a name, where `no push` must land
+on the mirror alone. The toggle still writes bare names; un-archiving removes
+the bare name and this root's qualified entry, never another root's. A
+qualifier is the root's *heading* — its `label`, else its folder name — so a
+renamed label silently orphans the qualified entries that used it.
+
 ## The upstream tab is a different question, not a second copy
 
 `upstream` in `gtrack.json` (default root `~/code`, `inactive_days` 365) lists

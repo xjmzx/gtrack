@@ -77,6 +77,12 @@ list in `gtrack.json`. The repository itself is never touched.
 labels. Debug builds use `gtrack.dev.json`, so a dev run never rewrites the
 installed app's configuration.
 
+Entries in `archived` and `no_push` are repository names. A bare name
+(`ndisc`) applies to every repo of that name in any root; `root/name`
+(`ngit/ndisc`) applies only to the one under the root with that label. Use the
+qualified form when two roots hold a repo of the same name, such as a GitHub
+checkout and its nostr mirror.
+
 ## Develop
 
 ```sh

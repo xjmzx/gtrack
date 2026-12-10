@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.19
+
+- **`archived` and `no_push` entries can name one root.** `ngit/ndisc` applies
+  only to the `ndisc` under the root labelled `ngit`, so a GitHub checkout and
+  its nostr mirror can share a name and still get different decisions. A bare
+  name keeps meaning every root, so existing configs are unchanged.
+  Un-archiving a row also clears its root's qualified entry.
+
 ## v0.1.18
 
 - **A new icon.** The 2026-11-04 export: a red tile, with the second branch

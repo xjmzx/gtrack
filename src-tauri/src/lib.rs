@@ -134,7 +134,8 @@ async fn set_archived(app: AppHandle, path: String, archived: bool) -> Result<Ar
         if archived && local.remote_kind == RemoteKind::None {
             return Err(format!("{} has no remote, so it is already an archive", local.name));
         }
-        config::set_archived(&dir, &local.name, archived)?;
+        let root = scan::root_of(&cfg, &target).unwrap_or_default();
+        config::set_archived(&dir, &root, &local.name, archived)?;
         Ok(ArchiveSlot {
             declared_archive: archived,
             flag: scan::archive_slot(archived, local.remote_kind, local.upstream.is_some()).map(Into::into),

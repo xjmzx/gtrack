@@ -781,13 +781,13 @@ fn inspect(path: &Path, root_label: &str, cfg: &Config, fetch: bool, keys: &KeyB
     // First in the list, and deliberately ahead of the faults. Every other
     // flag reports something to judge; this one is an instruction, and it is
     // worth nothing if it is read after the row has already been acted on.
-    if cfg.is_no_push(&name) {
+    if cfg.is_no_push(root_label, &name) {
         flags.push("no push".into());
     }
     if !locks.is_empty() {
         flags.push("stale lock".into());
     }
-    let declared_archive = cfg.is_archived(&name);
+    let declared_archive = cfg.is_archived(root_label, &name);
     if let Some(f) = archive_slot(declared_archive, remote_kind, upstream.is_some()) {
         flags.push(f.into());
     }
@@ -845,6 +845,12 @@ fn inspect(path: &Path, root_label: &str, cfg: &Config, fetch: bool, keys: &KeyB
 /// from the webview, and gtrack reading or fetching an arbitrary directory
 /// because a string named it is not a door worth leaving open. `None` when the
 /// path is not one of them.
+/// The heading of the root a repository was found under, for the same
+/// refusal as `scan_one`: `None` for a path the configured roots do not hold.
+pub fn root_of(cfg: &Config, path: &Path) -> Option<String> {
+    discover(cfg).into_iter().find(|(p, _)| p == path).map(|(_, r)| r)
+}
+
 pub fn scan_one(cfg: &Config, path: &Path, fetch: bool) -> Option<RepoStatus> {
     let (found, root_label) = discover(cfg).into_iter().find(|(p, _)| p == path)?;
     // A key book of its own: one owner's keys, fetched once, then dropped.

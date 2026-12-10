@@ -278,15 +278,33 @@ impl Default for Config {
     }
 }
 
+/// Whether an `archived` or `no_push` entry names this repository.
+///
+/// A bare entry (`ndisc`) names every repo of that name, in every root — the
+/// original form, and still the right one for a name that occurs once. A
+/// root-qualified entry (`ngit/ndisc`) names only the one under the root whose
+/// heading is `ngit`. The qualified form exists because two roots can hold a
+/// repo of the same name — a GitHub checkout and its nostr mirror — and a
+/// decision as consequential as `no push` must land on the one it means.
+/// Repo names never contain `/` (discovery is one level deep), so the split is
+/// unambiguous. A qualifier naming no configured root matches nothing.
+pub fn entry_names(entry: &str, root: &str, repo_name: &str) -> bool {
+    match entry.split_once('/') {
+        Some((r, n)) => r == root && n == repo_name,
+        None => entry == repo_name,
+    }
+}
+
 impl Config {
-    /// Whether this repo has been declared retired.
-    pub fn is_archived(&self, repo_name: &str) -> bool {
-        self.archived.iter().any(|a| a == repo_name)
+    /// Whether this repo has been declared retired. `root` is the heading of
+    /// the root it was found under — see [`entry_names`].
+    pub fn is_archived(&self, root: &str, repo_name: &str) -> bool {
+        self.archived.iter().any(|a| entry_names(a, root, repo_name))
     }
 
     /// Whether pushing this repository has been declared off-limits.
-    pub fn is_no_push(&self, repo_name: &str) -> bool {
-        self.no_push.iter().any(|n| n == repo_name)
+    pub fn is_no_push(&self, root: &str, repo_name: &str) -> bool {
+        self.no_push.iter().any(|n| entry_names(n, root, repo_name))
     }
 
     /// The tombstone for a name, if one was left. Used to mark the
@@ -393,7 +411,11 @@ pub fn save(dir: &Path, cfg: &Config) -> Result<(), String> {
 /// mid-thought, and a toggle that "fixed" it would destroy their edit. The
 /// write goes to a temporary file first and is renamed over the original, so
 /// a crash cannot leave half a config behind.
-pub fn set_archived(dir: &Path, repo_name: &str, archived: bool) -> Result<(), String> {
+///
+/// Archiving writes the bare name, as it always has. Un-archiving removes the
+/// bare name *and* this root's qualified entry (`<root>/<name>`), so a row
+/// archived by a hand-written qualified entry can still be toggled back.
+pub fn set_archived(dir: &Path, root: &str, repo_name: &str, archived: bool) -> Result<(), String> {
     if repo_name.is_empty() || repo_name.contains(['/', '\\']) {
         return Err(format!("not a repository name: {repo_name:?}"));
     }
@@ -412,14 +434,15 @@ pub fn set_archived(dir: &Path, repo_name: &str, archived: bool) -> Result<(), S
         .or_insert_with(|| serde_json::Value::Array(Vec::new()))
         .as_array_mut()
         .ok_or_else(|| format!("`archived` in {} is not a list", path.display()))?;
-    let present = list.iter().any(|v| v.as_str() == Some(repo_name));
+    let names_it = |v: &serde_json::Value| v.as_str().is_some_and(|e| entry_names(e, root, repo_name));
+    let present = list.iter().any(names_it);
     if archived == present {
         return Ok(());
     }
     if archived {
         list.push(serde_json::Value::String(repo_name.into()));
     } else {
-        list.retain(|v| v.as_str() != Some(repo_name));
+        list.retain(|v| !names_it(v));
     }
     // Still has to parse as a config afterwards, or the next load fails and
     // the window comes up empty.
@@ -447,11 +470,11 @@ mod tests {
     fn archiving_with_no_file_writes_only_the_list() {
         // The defaults must stay defaults: no roots or groups frozen in.
         let d = scratch("nofile");
-        set_archived(&d, "pong", true).unwrap();
+        set_archived(&d, "xjmzx", "pong", true).unwrap();
         let raw = fs::read_to_string(config_path(&d)).unwrap();
         let v: serde_json::Value = serde_json::from_str(&raw).unwrap();
         assert_eq!(v, serde_json::json!({ "archived": ["pong"] }));
-        assert!(load(&d).unwrap().is_archived("pong"));
+        assert!(load(&d).unwrap().is_archived("xjmzx", "pong"));
         assert_eq!(load(&d).unwrap().roots.len(), Config::default().roots.len());
     }
 
@@ -460,7 +483,7 @@ mod tests {
         let d = scratch("keep");
         let before = r#"{"roots":["~/x"],"zzz_unknown":1,"archived":["LRNS"],"groups":[]}"#;
         fs::write(config_path(&d), before).unwrap();
-        set_archived(&d, "pong", true).unwrap();
+        set_archived(&d, "xjmzx", "pong", true).unwrap();
         let raw = fs::read_to_string(config_path(&d)).unwrap();
         let v: serde_json::Value = serde_json::from_str(&raw).unwrap();
         let keys: Vec<_> = v.as_object().unwrap().keys().cloned().collect();
@@ -472,9 +495,9 @@ mod tests {
     fn unarchiving_removes_only_that_name_and_repeats_are_harmless() {
         let d = scratch("undo");
         fs::write(config_path(&d), r#"{"archived":["LRNS","pong"]}"#).unwrap();
-        set_archived(&d, "pong", false).unwrap();
-        set_archived(&d, "pong", false).unwrap();
-        set_archived(&d, "LRNS", true).unwrap();
+        set_archived(&d, "xjmzx", "pong", false).unwrap();
+        set_archived(&d, "xjmzx", "pong", false).unwrap();
+        set_archived(&d, "xjmzx", "LRNS", true).unwrap();
         assert_eq!(load(&d).unwrap().archived, ["LRNS"]);
     }
 
@@ -482,15 +505,15 @@ mod tests {
     fn a_malformed_file_is_refused_not_repaired() {
         let d = scratch("bad");
         fs::write(config_path(&d), r#"{"archived": ["#).unwrap();
-        assert!(set_archived(&d, "pong", true).is_err());
+        assert!(set_archived(&d, "xjmzx", "pong", true).is_err());
         assert_eq!(fs::read_to_string(config_path(&d)).unwrap(), r#"{"archived": ["#);
     }
 
     #[test]
     fn a_path_is_not_a_repository_name() {
         let d = scratch("path");
-        assert!(set_archived(&d, "../etc", true).is_err());
-        assert!(set_archived(&d, "", true).is_err());
+        assert!(set_archived(&d, "xjmzx", "../etc", true).is_err());
+        assert!(set_archived(&d, "xjmzx", "", true).is_err());
     }
 
     #[test]
@@ -564,24 +587,58 @@ mod tests {
     #[test]
     fn a_repo_is_only_no_push_when_it_was_declared_one() {
         let cfg: Config = serde_json::from_str(r#"{"no_push":["ngit-cli-mirror"]}"#).unwrap();
-        assert!(cfg.is_no_push("ngit-cli-mirror"));
+        assert!(cfg.is_no_push("xjmzx", "ngit-cli-mirror"));
         // Not a prefix or substring match: `ngit-cli` is a different repo, and
         // a decision this consequential must land on the name it names.
-        assert!(!cfg.is_no_push("ngit-cli"));
-        assert!(!cfg.is_no_push("gtrack"));
+        assert!(!cfg.is_no_push("xjmzx", "ngit-cli"));
+        assert!(!cfg.is_no_push("xjmzx", "gtrack"));
         // Absent from the file is a machine that never made the decision, not
         // one that decided everything is pushable-with-care.
         assert!(Config::default().no_push.is_empty());
-        assert!(!Config::default().is_no_push("ngit-cli-mirror"));
+        assert!(!Config::default().is_no_push("xjmzx", "ngit-cli-mirror"));
+    }
+
+    #[test]
+    fn a_qualified_entry_names_one_root_and_a_bare_one_names_all() {
+        let cfg: Config =
+            serde_json::from_str(r#"{"no_push":["ngit/ndisc","nips"],"archived":["adjmx/mdviewer"]}"#).unwrap();
+        // The case it exists for: the nostr mirror is no-push, the GitHub
+        // checkout of the same name is not.
+        assert!(cfg.is_no_push("ngit", "ndisc"));
+        assert!(!cfg.is_no_push("xjmzx", "ndisc"));
+        // A bare entry still means every root, as it always did.
+        assert!(cfg.is_no_push("ngit", "nips"));
+        assert!(cfg.is_no_push("xjmzx", "nips"));
+        // Exact on both halves: no prefix match on root or name.
+        assert!(!cfg.is_no_push("ngi", "ndisc"));
+        assert!(!cfg.is_no_push("ngit", "ndisc-mirror"));
+        assert!(!cfg.is_no_push("ngit", "ngit/ndisc"));
+        // The same rule for `archived`.
+        assert!(cfg.is_archived("adjmx", "mdviewer"));
+        assert!(!cfg.is_archived("macos-node", "mdviewer"));
+    }
+
+    #[test]
+    fn unarchiving_clears_this_roots_qualified_entry_but_no_other() {
+        let d = scratch("qualified");
+        fs::write(config_path(&d), r#"{"archived":["ngit/ndisc","xjmzx/ndisc"]}"#).unwrap();
+        set_archived(&d, "ngit", "ndisc", false).unwrap();
+        let c = load(&d).unwrap();
+        assert!(!c.is_archived("ngit", "ndisc"));
+        assert!(c.is_archived("xjmzx", "ndisc"));
+        assert_eq!(c.archived, vec!["xjmzx/ndisc".to_string()]);
+        // Already archived through the qualified entry: no duplicate written.
+        set_archived(&d, "xjmzx", "ndisc", true).unwrap();
+        assert_eq!(load(&d).unwrap().archived, vec!["xjmzx/ndisc".to_string()]);
     }
 
     #[test]
     fn a_declared_archive_is_recognised_by_name() {
         let mut c = Config::default();
-        assert!(!c.is_archived("LRCVZX"));
+        assert!(!c.is_archived("xjmzx", "LRCVZX"));
         c.archived.push("LRCVZX".into());
-        assert!(c.is_archived("LRCVZX"));
-        assert!(!c.is_archived("LRNS"));
+        assert!(c.is_archived("xjmzx", "LRCVZX"));
+        assert!(!c.is_archived("xjmzx", "LRNS"));
     }
 
     #[test]
