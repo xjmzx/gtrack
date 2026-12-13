@@ -59,3 +59,37 @@ either column means:
 **Leaning toward option 1.** It fixes the failure actually observed; option 2
 closes a rarer gap that is already visible indirectly, and a missing artifact is
 usually the *consequence* of a failed run that option 1 would have shown first.
+
+## Git and grasp: show where a push lands
+
+Direction recorded 2026-12-13, not built. gtrack becomes the tracker for both
+kinds of hosting the suite uses: **g**it on GitHub and **g**rasp, git over
+Nostr. The name stays. nref's half, and which app holds which fact, is in
+`nref/docs/schematics-plan.md`.
+
+### Already there
+
+`nostr://` remotes are recognised and fetched, a root can be given its own
+label (`ngit`), and since v0.1.19 `ngit/ndisc` can be `no push` without
+touching the GitHub checkout of the same name.
+
+### Wanted
+
+- **An `ngit` project under `mine`**, from `~/code_ngit`, alike on macOS and
+  Linux. On Linux that folder does not yet hold the suite's repos: its two
+  clones are `ngit` and `cloudblock`. A clone of someone else's project belongs
+  in the upstream tab, so sort that before adding the folder as a root.
+- **The npub address on the row**, so it is visible where a local push lands:
+  the npub (shortened, full on hover, click to copy), the grasp server and the
+  repo name. All of it is in the remote, so this needs no network call. Two
+  forms exist: `nostr://<npub>/<relay>/<repo>` and
+  `nostr://<nip05>/<repo>`; the second names no npub and should be shown as
+  written rather than resolved.
+
+### Proposed, not agreed
+
+- **Is the mirror in step with its GitHub twin?** Two checkouts of one project
+  can drift with each reading `clean` against its own remote. Comparing their
+  commits is local, and it is the one thing neither row can say alone.
+- **An export of what gtrack knows** (hosting, version, latest tag) for nref to
+  read, if nref does not read the checkouts' remotes itself.
