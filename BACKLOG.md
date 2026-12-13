@@ -76,9 +76,8 @@ touching the GitHub checkout of the same name.
 ### Wanted
 
 - **An `ngit` project under `mine`**, from `~/code_ngit`, alike on macOS and
-  Linux. On Linux that folder does not yet hold the suite's repos: its two
-  clones, `ngit` and `cloudblock`, are other people's projects and belong in the
-  upstream tab, so they move out before the folder is added as a root.
+  Linux. Since 2026-12-14 the folder holds the same eight clones on both; on
+  Linux it is not yet added as a root.
 - **The npub address on the row**, so it is visible where a local push lands:
   the npub (shortened, full on hover, click to copy), the grasp server and the
   repo name. All of it is in the remote, so this needs no network call. Two
