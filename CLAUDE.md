@@ -208,6 +208,13 @@ the bare name and this root's qualified entry, never another root's. A
 qualifier is the root's *heading* — its `label`, else its folder name — so a
 renamed label silently orphans the qualified entries that used it.
 
+**In a mirror root the folder decides (0.1.20).** `Root.mirror` makes every
+repo under it file under the root's heading and read `no push`, ahead of both
+the groups and the `no_push` list (`Config::heading_for`, `is_no_push`).
+`~/code_ngit` is the default one, so macOS and Linux sort it alike with no
+config. A config that lists `roots` loses that default unless it repeats it with
+`"mirror": true`.
+
 ## The upstream tab is a different question, not a second copy
 
 `upstream` in `gtrack.json` (default root `~/code`, `inactive_days` 365) lists

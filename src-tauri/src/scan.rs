@@ -674,7 +674,7 @@ fn unpushed_tags(local: &str, ls_remote: &str) -> Vec<String> {
 
 fn inspect(path: &Path, root_label: &str, cfg: &Config, fetch: bool, keys: &KeyBook) -> RepoStatus {
     let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("?").to_string();
-    let group = cfg.group_for(&name).unwrap_or(root_label).to_string();
+    let group = cfg.heading_for(root_label, &name).to_string();
 
     let branch = git(path, &["rev-parse", "--abbrev-ref", "HEAD"]);
     let upstream = git(path, &["rev-parse", "--abbrev-ref", "@{u}"]);

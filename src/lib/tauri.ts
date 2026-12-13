@@ -72,6 +72,8 @@ export interface Root {
    *  than derived from the directory name, because the same collection lives
    *  at different paths on different machines. */
   label: string | null;
+  /** Holds nostr mirrors: every repo files under this root and is `no push`. */
+  mirror: boolean;
 }
 
 /** A repository deleted on purpose, and what it was.

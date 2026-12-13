@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.1.20
+
+- **A root can be a mirror folder, and then the folder decides.** Every repo in
+  a root marked `"mirror": true` is listed under that root's heading and is
+  `no push`, whatever its name. Groups match on the name alone, so a nostr
+  mirror of `ndisc` used to sit in `n-suite` beside the GitHub checkout.
+- **`~/code_ngit` is a default root**, as `ngit`, and a mirror folder. A
+  machine with that folder needs no config for it. A config that lists `roots`
+  replaces the defaults, so it has to include the folder with `"mirror": true`,
+  or drop `roots`.
+- `nid` joins the `n-suite` group.
+
 ## v0.1.19
 
 - **`archived` and `no_push` entries can name one root.** `ngit/ndisc` applies

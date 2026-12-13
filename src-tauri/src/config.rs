@@ -33,6 +33,11 @@ pub struct Root {
     /// Heading for repos in this root that no named group claims. Falls back
     /// to the directory name when absent.
     pub label: Option<String>,
+    /// This folder holds copies whose push is a publication: nostr mirrors of
+    /// projects developed elsewhere. Where they sit is the whole rule. Every
+    /// repo here files under this root's heading, whatever its name, and is
+    /// `no push`, so a new mirror needs no entry in any list.
+    pub mirror: bool,
 }
 
 /// Accepts either a bare path string — the shape before labels existed — or a
@@ -46,14 +51,16 @@ enum RootRepr {
         path: String,
         #[serde(default)]
         label: Option<String>,
+        #[serde(default)]
+        mirror: bool,
     },
 }
 
 impl From<RootRepr> for Root {
     fn from(r: RootRepr) -> Self {
         match r {
-            RootRepr::Bare(path) => Root { path, label: None },
-            RootRepr::Full { path, label } => Root { path, label },
+            RootRepr::Bare(path) => Root { path, label: None, mirror: false },
+            RootRepr::Full { path, label, mirror } => Root { path, label, mirror },
         }
     }
 }
@@ -191,13 +198,18 @@ fn default_roots() -> Vec<Root> {
     // The website trees are labelled by identity here rather than by domain:
     // the domains are groups now (below), because `adjmx` holds the fizx.uk
     // sites *and* the ledger apps, and a root heading cannot say both.
+    //
+    // `~/code_ngit` is the fourth identity, an npub rather than a GitHub
+    // account, and the one default mirror root. Built in so that both machines
+    // sort it alike with no config file.
     [
-        ("~/code_gh/xjmzx", "xjmzx"),
-        ("~/code_gh/adjmx", "adjmx"),
-        ("~/code_gh/macos-node", "macos-node"),
+        ("~/code_gh/xjmzx", "xjmzx", false),
+        ("~/code_gh/adjmx", "adjmx", false),
+        ("~/code_gh/macos-node", "macos-node", false),
+        ("~/code_ngit", "ngit", true),
     ]
     .into_iter()
-    .map(|(path, label)| Root { path: path.into(), label: Some(label.into()) })
+    .map(|(path, label, mirror)| Root { path: path.into(), label: Some(label.into()), mirror })
     .collect()
 }
 
@@ -206,7 +218,7 @@ fn default_groups() -> Vec<Group> {
         Group {
             label: "n-suite".into(),
             repos: [
-                "ndisc", "nchat", "nplay", "ntree", "nsmpl", "nping", "nview", "ncover",
+                "ndisc", "nchat", "nplay", "ntree", "nsmpl", "nping", "nview", "ncover", "nid",
             ]
             .iter()
             .map(|s| s.to_string())
@@ -303,14 +315,32 @@ impl Config {
     }
 
     /// Whether pushing this repository has been declared off-limits.
+    ///
+    /// True of everything in a mirror root, and of whatever `no_push` names.
     pub fn is_no_push(&self, root: &str, repo_name: &str) -> bool {
-        self.no_push.iter().any(|n| entry_names(n, root, repo_name))
+        self.is_mirror_root(root) || self.no_push.iter().any(|n| entry_names(n, root, repo_name))
     }
 
     /// The tombstone for a name, if one was left. Used to mark the
     /// contradiction when a supposedly deleted tree is found on disk.
     pub fn tombstone(&self, repo_name: &str) -> Option<&Tombstone> {
         self.retired.iter().find(|t| t.name == repo_name)
+    }
+
+    /// Whether the root with this heading holds mirrors.
+    fn is_mirror_root(&self, root: &str) -> bool {
+        self.roots.iter().any(|r| r.mirror && r.heading() == root)
+    }
+
+    /// The heading a repo is listed under: its root's in a mirror root, else
+    /// the named group that claims it, else its root's. The folder has to win
+    /// for mirrors, because they share their names with the repos the groups
+    /// are about.
+    pub fn heading_for<'a>(&'a self, root: &'a str, repo_name: &str) -> &'a str {
+        if self.is_mirror_root(root) {
+            return root;
+        }
+        self.group_for(repo_name).unwrap_or(root)
     }
 
     /// Group label for a repo directory name, or `None` to fall back to its root.
@@ -562,16 +592,44 @@ mod tests {
     }
 
     #[test]
-    fn every_default_root_lives_under_code_gh() {
+    fn default_roots_are_code_gh_plus_one_mirror_folder() {
         // The point of the convention: the built-in defaults are true on any
         // machine that follows it, so a fresh install scans something.
-        for r in Config::default().roots {
+        let (mirrors, own): (Vec<_>, Vec<_>) = Config::default().roots.into_iter().partition(|r| r.mirror);
+        for r in own {
             assert!(
                 r.path.starts_with("~/code_gh/"),
                 "default root {} is outside ~/code_gh",
                 r.path
             );
         }
+        assert_eq!(mirrors.iter().map(|r| r.path.as_str()).collect::<Vec<_>>(), ["~/code_ngit"]);
+    }
+
+    #[test]
+    fn in_a_mirror_root_the_folder_decides() {
+        let c = Config::default();
+        // The same name in two places: the group claims only the checkout.
+        assert_eq!(c.heading_for("xjmzx", "ndisc"), "n-suite");
+        assert_eq!(c.heading_for("ngit", "ndisc"), "ngit");
+        assert_eq!(c.heading_for("macos-node", "nid"), "n-suite");
+        assert_eq!(c.heading_for("ngit", "nid"), "ngit");
+        assert_eq!(c.heading_for("xjmzx", "unclaimed"), "xjmzx");
+        // No push comes with the folder, for names nobody has listed too.
+        assert!(c.is_no_push("ngit", "ndisc"));
+        assert!(c.is_no_push("ngit", "added-tomorrow"));
+        assert!(!c.is_no_push("xjmzx", "ndisc"));
+    }
+
+    #[test]
+    fn a_root_is_a_mirror_only_when_it_says_so() {
+        let cfg: Config = serde_json::from_str(
+            r#"{"roots":["~/a",{"path":"~/b","label":"b"},{"path":"~/c","mirror":true}]}"#,
+        )
+        .unwrap();
+        assert_eq!(cfg.roots.iter().map(|r| r.mirror).collect::<Vec<_>>(), [false, false, true]);
+        assert_eq!(cfg.heading_for("b", "ndisc"), "n-suite");
+        assert_eq!(cfg.heading_for("c", "ndisc"), "c");
     }
 
     #[test]
@@ -601,7 +659,7 @@ mod tests {
     #[test]
     fn a_qualified_entry_names_one_root_and_a_bare_one_names_all() {
         let cfg: Config =
-            serde_json::from_str(r#"{"no_push":["ngit/ndisc","nips"],"archived":["adjmx/mdviewer"]}"#).unwrap();
+            serde_json::from_str(r#"{"roots":[],"no_push":["ngit/ndisc","nips"],"archived":["adjmx/mdviewer"]}"#).unwrap();
         // The case it exists for: the nostr mirror is no-push, the GitHub
         // checkout of the same name is not.
         assert!(cfg.is_no_push("ngit", "ndisc"));

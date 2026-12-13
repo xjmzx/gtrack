@@ -74,8 +74,16 @@ list in `gtrack.json`. The repository itself is never touched.
 ## Configuration
 
 `gtrack.json` in the app config directory holds the roots to scan and the group
-labels. Debug builds use `gtrack.dev.json`, so a dev run never rewrites the
+labels. Every key is optional, and one that is left out uses the built-in
+default: the three GitHub folders under `~/code_gh`, plus `~/code_ngit`. Listing
+`roots` replaces all four. Debug builds use `gtrack.dev.json`, so a dev run never rewrites the
 installed app's configuration.
+
+A repo is listed under the named group that claims it, otherwise under its
+root. **In a root marked `"mirror": true` the folder decides instead:** every
+repo there is listed under that root and is `no push`. It is for nostr mirrors,
+which share their names with the GitHub checkouts and publish a signed event on
+every push. `~/code_ngit` is one by default.
 
 Entries in `archived` and `no_push` are repository names. A bare name
 (`ndisc`) applies to every repo of that name in any root; `root/name`
