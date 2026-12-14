@@ -23,6 +23,7 @@ import { barClip, RepoRow } from "./components/RepoRow";
 import { UpstreamView } from "./components/UpstreamView";
 import { GraspAddressButton } from "./components/GraspAddress";
 import { groupAddress } from "./lib/grasp";
+import { account, splitArchived } from "./lib/archived";
 
 // Suite rule: the version chip shows only major.minor.patch; any pre-release
 // suffix drops to the tooltip so the chip keeps a fixed width.
@@ -214,19 +215,21 @@ export default function App() {
   // the group and must not change with the filter.
   const addresses = useMemo(() => {
     const by = new Map<string, RepoStatus[]>();
-    for (const r of repos) by.set(r.group, [...(by.get(r.group) ?? []), r]);
+    for (const r of splitArchived(repos).live) by.set(r.group, [...(by.get(r.group) ?? []), r]);
     return new Map([...by].map(([label, rows]) => [label, groupAddress(rows)]));
   }, [repos]);
 
+  const { live, archived } = useMemo(() => splitArchived(shown), [shown]);
+
   const grouped = useMemo(() => {
     const by = new Map<string, RepoStatus[]>();
-    for (const r of shown) {
+    for (const r of live) {
       const list = by.get(r.group) ?? [];
       list.push(r);
       by.set(r.group, list);
     }
     return [...by.entries()].sort(([a], [b]) => a.localeCompare(b));
-  }, [shown]);
+  }, [live]);
 
   // First run collapses everything: with fifty-odd checkouts an expanded list
   // is a wall, and the per-group counts below carry enough to choose from.
@@ -261,6 +264,24 @@ export default function App() {
   const allCollapsed = grouped.length > 0 && grouped.every(([l]) => collapsed.has(l));
   const toggleAll = () =>
     update((p) => ({ ...p, collapsed: allCollapsed ? [] : grouped.map(([l]) => l) }));
+
+  // A filter opens it, as it does a group: it is a request to see what matched.
+  const archivedOpen = filter !== "all" || prefs.archivedOpen;
+  const archivedFaults = counts(archived).config;
+
+  const rowProps = (r: RepoStatus, i: number, n: number) => ({
+    r,
+    zebra: i % 2 === 1,
+    first: i === 0,
+    last: i === n - 1,
+    visibility,
+    accounts,
+    fetchedAt: single.get(r.path),
+    busy: rowBusy.has(r.path),
+    locked: anyBusy,
+    onFetch: (p: string) => void runOne(p),
+    onArchive: (p: string, a: boolean) => void toggleArchive(p, a),
+  });
 
   // The wordmark and the tab switch, shared by both tabs' headers so the
   // switch sits in the same place whichever is showing.
@@ -333,7 +354,7 @@ export default function App() {
                 ["dirty", total.dirty, "text-warn", "Work in progress — uncommitted, unpushed commits or tags, or behind"],
                 ["unpinned", repos.filter((r) => r.flags.includes("unpinned")).length, "text-mauve", "Remote does not name the account it authenticates as — https, or a bare git@github.com. Use a host alias so pushes land on the right identity"],
                 ["hold", repos.filter((r) => r.flags.includes("no push")).length, "text-mauve", "Declared no-push in gtrack.json — unpushed commits here are expected, not owed. A nostr:// push signs the commit into an event and publishes it to relays"],
-                ["archive", total.archive, "text-muted", "No remote — kept deliberately as a local-only archive"],
+                ["archive", total.archive, "text-muted", "Finished, and still on disk — archived in gtrack.json, or with no remote at all"],
               ] as const
             ).map(([key, n, tone, hint]) => (
               <button
@@ -457,7 +478,6 @@ export default function App() {
                   <Count n={c.clean} tone="bg-ok/15 text-ok" title={`${c.clean} clean`} />
                   <Count n={c.dirty} tone="bg-warn/15 text-warn" title={`${c.dirty} with local work`} />
                   <Count n={c.unpinned} tone="bg-mauve/15 text-mauve" title={`${c.unpinned} on an unpinned remote`} />
-                  <Count n={c.archive} tone="bg-muted/15 text-muted" title={`${c.archive} local-only archive`} />
                   {/* `bucket` puts a held repo here and nowhere else, so without
                       this the ngit group — three repos, all declared no-push —
                       showed no count at all, closed or open. The one group that
@@ -469,25 +489,51 @@ export default function App() {
                 </span>
               </div>
               {isOpen && rows.map((r, i) => (
-                  <RepoRow
-                    key={r.path}
-                    r={r}
-                    zebra={i % 2 === 1}
-                    first={i === 0}
-                    last={i === rows.length - 1}
-                    visibility={visibility}
-                    accounts={accounts}
-                    fetchedAt={single.get(r.path)}
-                    busy={rowBusy.has(r.path)}
-                    locked={anyBusy}
-                    onFetch={(p) => void runOne(p)}
-                    onArchive={(p, a) => void toggleArchive(p, a)}
-                    heading={address}
-                  />
-                ))}
+                <RepoRow key={r.path} {...rowProps(r, i, rows.length)} heading={address} />
+              ))}
             </section>
           );
         })}
+        {/* Archived: finished, still on disk, out of the live groups. The one
+            before retired, which is gone. Inside the filter row's arithmetic,
+            unlike retired — these are scanned repos — so a filter that matches
+            one shows it here. */}
+        {archived.length > 0 && (
+          <section>
+            {/* Keyed by its count so a change replaces the strip. Archiving a
+                row moves this section and changes its number at once, and
+                WebKitGTK moved the sticky layer without repainting it: the
+                old count stayed on screen until the next click. */}
+            <button
+              key={archived.length}
+              onClick={() => update((p) => ({ ...p, archivedOpen: !p.archivedOpen }))}
+              aria-expanded={archivedOpen}
+              className="w-full sticky top-0 z-10 bg-panel/95 backdrop-blur px-2 py-1.5 flex items-center gap-2 border-y border-surface/60 hover:bg-surface/60 transition-colors text-left"
+            >
+              <span className="flex items-center gap-1.5 shrink-0">
+                <GroupDot sev={groupSeverity(archived)} />
+                {archivedOpen ? (
+                  <ChevronDown size={14} className="text-muted shrink-0" />
+                ) : (
+                  <ChevronRight size={14} className="text-muted shrink-0" />
+                )}
+              </span>
+              <span className="text-xs uppercase tracking-wider text-muted font-medium">archived</span>
+              <span className="ml-auto flex items-center gap-1.5 text-[11px] font-mono tabular-nums">
+                <Count
+                  n={archived.length - archivedFaults}
+                  tone="bg-muted/15 text-muted"
+                  title={`${archived.length - archivedFaults} archived, still on disk`}
+                />
+                <Count n={archivedFaults} tone="bg-alert/25 text-alert font-semibold" title={`${archivedFaults} needing a fix`} />
+              </span>
+            </button>
+            {archivedOpen &&
+              archived.map((r, i) => (
+                <RepoRow key={r.path} {...rowProps(r, i, archived.length)} from={account(r.path)} />
+              ))}
+          </section>
+        )}
         {/* Retired: the only section describing repos gtrack cannot scan.
             Deliberately outside the filter row above, which partitions the
             scanned set — a category that is by definition not in that set
@@ -564,7 +610,7 @@ export default function App() {
           </section>
         )}
 
-        {grouped.length === 0 && !busy && (
+        {grouped.length === 0 && archived.length === 0 && !busy && (
           <p className="px-3 py-8 text-[11px] text-muted text-center">
             {filter !== "all" ? `Nothing matches "${filter}".` : "No checkouts found — roots live in gtrack.json."}
           </p>

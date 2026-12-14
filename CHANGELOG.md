@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.1.22
+
+- **An archived section.** Archived repos leave their groups and list together
+  at the bottom, above `retired`, closed by default. Archived means finished
+  and still on disk; retired means the folder is gone. Each row names the
+  account folder it sits in. Nothing moves on disk, and existing configs need
+  no change. The headless scanner lists them the same way.
+- **Archiving a repo no longer takes its namesake with it.** Where another root
+  holds a repo of the same name, such as a nostr mirror, the toggle now writes
+  `root/name` instead of the bare name, which claimed both.
+
 ## v0.1.21
 
 - **Where a grasp push lands, on the group heading.** A group whose repos are

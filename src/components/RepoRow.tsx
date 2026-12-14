@@ -117,6 +117,9 @@ export const dueHint = (v: string) =>
 
 /** Hints computed from the row, for flags whose useful detail is data. */
 function rowHint(text: string, r: RepoStatus): string | undefined {
+  if (text === "archive" && r.declaredArchive) {
+    return "Archived in gtrack.json — finished, and kept on disk where it is";
+  }
   if (text === "other account" && r.authenticatesAs) {
     return `The one key this remote's host alias uses belongs to ${r.authenticatesAs}, not the repository's owner — every push lands on ${r.authenticatesAs}'s profile, or is refused. Point the alias at the owner's key`;
   }
@@ -262,6 +265,8 @@ export interface RowProps {
   onArchive: (path: string, archived: boolean) => void;
   /** The grasp address the group heading already shows, if any. */
   heading?: GraspAddress | null;
+  /** The account folder, said on the row where no heading says it. */
+  from?: string | null;
 }
 
 /** The archive toggle: two clicks, the first only arms it.
@@ -311,7 +316,7 @@ function ArchiveToggle({ r, locked, onArchive }: { r: RepoStatus; locked: boolea
   );
 }
 
-export function RepoRow({ r, zebra, first, last, visibility, accounts, fetchedAt, busy, locked, onFetch, onArchive, heading = null }: RowProps) {
+export function RepoRow({ r, zebra, first, last, visibility, accounts, fetchedAt, busy, locked, onFetch, onArchive, heading = null, from = null }: RowProps) {
   const sev = severity(r);
   const vis = visibilityMemory.shown(r, visibility);
   const priv = vis?.value === "private" ? vis : null;
@@ -375,6 +380,8 @@ export function RepoRow({ r, zebra, first, last, visibility, accounts, fetchedAt
           // is information, not a state. The mono face sets it apart.
           <span className="text-[11px] font-mono text-fg/60 shrink-0">{r.branch}</span>
         )}
+        {/* Gives way before the name does: the name is what is looked for. */}
+        {from && <span className="min-w-0 shrink-[9] truncate text-[11px] font-mono text-muted">{from}</span>}
         {/* Fetch this row alone. Faint at rest — present enough to be
             discovered without hovering (0.18 and 0.35 were not), quiet enough that fifty-odd rows do
             not read as fifty-odd buttons — full on hover or focus, and held

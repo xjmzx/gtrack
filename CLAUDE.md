@@ -215,6 +215,12 @@ the groups and the `no_push` list (`Config::heading_for`, `is_no_push`).
 config. A config that lists `roots` loses that default unless it repeats it with
 `"mirror": true`.
 
+**Archived repos leave their groups (0.1.22).** `lib/archived.ts` splits on the
+`archive` *flag*, not on `bucket`, which calls an archive with a stale lock a
+fault: it must go red in the archived section, not return to the live list. The
+section's heading is keyed by its count on purpose. WebKitGTK moves a sticky
+layer without repainting it, and left the old number on screen.
+
 **`due` compares two rows (0.1.21).** `mirror.rs` fills it in after every row is
 inspected, never inside `inspect`, or a fetching scan would compare a fresh
 mirror with a twin another lane had not fetched yet. The twin is the same-named

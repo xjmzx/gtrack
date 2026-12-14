@@ -442,10 +442,12 @@ pub fn save(dir: &Path, cfg: &Config) -> Result<(), String> {
 /// write goes to a temporary file first and is renamed over the original, so
 /// a crash cannot leave half a config behind.
 ///
-/// Archiving writes the bare name, as it always has. Un-archiving removes the
+/// Archiving writes the bare name, unless another root holds a repo of the
+/// same name (`shared`): a bare name claims them both, so archiving an old
+/// `nping` would take the live one with it on the next scan. Un-archiving removes the
 /// bare name *and* this root's qualified entry (`<root>/<name>`), so a row
 /// archived by a hand-written qualified entry can still be toggled back.
-pub fn set_archived(dir: &Path, root: &str, repo_name: &str, archived: bool) -> Result<(), String> {
+pub fn set_archived(dir: &Path, root: &str, repo_name: &str, shared: bool, archived: bool) -> Result<(), String> {
     if repo_name.is_empty() || repo_name.contains(['/', '\\']) {
         return Err(format!("not a repository name: {repo_name:?}"));
     }
@@ -470,7 +472,7 @@ pub fn set_archived(dir: &Path, root: &str, repo_name: &str, archived: bool) -> 
         return Ok(());
     }
     if archived {
-        list.push(serde_json::Value::String(repo_name.into()));
+        list.push(serde_json::Value::String(if shared { format!("{root}/{repo_name}") } else { repo_name.into() }));
     } else {
         list.retain(|v| !names_it(v));
     }
@@ -500,7 +502,7 @@ mod tests {
     fn archiving_with_no_file_writes_only_the_list() {
         // The defaults must stay defaults: no roots or groups frozen in.
         let d = scratch("nofile");
-        set_archived(&d, "xjmzx", "pong", true).unwrap();
+        set_archived(&d, "xjmzx", "pong", false, true).unwrap();
         let raw = fs::read_to_string(config_path(&d)).unwrap();
         let v: serde_json::Value = serde_json::from_str(&raw).unwrap();
         assert_eq!(v, serde_json::json!({ "archived": ["pong"] }));
@@ -513,7 +515,7 @@ mod tests {
         let d = scratch("keep");
         let before = r#"{"roots":["~/x"],"zzz_unknown":1,"archived":["LRNS"],"groups":[]}"#;
         fs::write(config_path(&d), before).unwrap();
-        set_archived(&d, "xjmzx", "pong", true).unwrap();
+        set_archived(&d, "xjmzx", "pong", false, true).unwrap();
         let raw = fs::read_to_string(config_path(&d)).unwrap();
         let v: serde_json::Value = serde_json::from_str(&raw).unwrap();
         let keys: Vec<_> = v.as_object().unwrap().keys().cloned().collect();
@@ -525,9 +527,9 @@ mod tests {
     fn unarchiving_removes_only_that_name_and_repeats_are_harmless() {
         let d = scratch("undo");
         fs::write(config_path(&d), r#"{"archived":["LRNS","pong"]}"#).unwrap();
-        set_archived(&d, "xjmzx", "pong", false).unwrap();
-        set_archived(&d, "xjmzx", "pong", false).unwrap();
-        set_archived(&d, "xjmzx", "LRNS", true).unwrap();
+        set_archived(&d, "xjmzx", "pong", false, false).unwrap();
+        set_archived(&d, "xjmzx", "pong", false, false).unwrap();
+        set_archived(&d, "xjmzx", "LRNS", false, true).unwrap();
         assert_eq!(load(&d).unwrap().archived, ["LRNS"]);
     }
 
@@ -535,15 +537,15 @@ mod tests {
     fn a_malformed_file_is_refused_not_repaired() {
         let d = scratch("bad");
         fs::write(config_path(&d), r#"{"archived": ["#).unwrap();
-        assert!(set_archived(&d, "xjmzx", "pong", true).is_err());
+        assert!(set_archived(&d, "xjmzx", "pong", false, true).is_err());
         assert_eq!(fs::read_to_string(config_path(&d)).unwrap(), r#"{"archived": ["#);
     }
 
     #[test]
     fn a_path_is_not_a_repository_name() {
         let d = scratch("path");
-        assert!(set_archived(&d, "xjmzx", "../etc", true).is_err());
-        assert!(set_archived(&d, "xjmzx", "", true).is_err());
+        assert!(set_archived(&d, "xjmzx", "../etc", false, true).is_err());
+        assert!(set_archived(&d, "xjmzx", "", false, true).is_err());
     }
 
     #[test]
@@ -680,14 +682,25 @@ mod tests {
     fn unarchiving_clears_this_roots_qualified_entry_but_no_other() {
         let d = scratch("qualified");
         fs::write(config_path(&d), r#"{"archived":["ngit/ndisc","xjmzx/ndisc"]}"#).unwrap();
-        set_archived(&d, "ngit", "ndisc", false).unwrap();
+        set_archived(&d, "ngit", "ndisc", false, false).unwrap();
         let c = load(&d).unwrap();
         assert!(!c.is_archived("ngit", "ndisc"));
         assert!(c.is_archived("xjmzx", "ndisc"));
         assert_eq!(c.archived, vec!["xjmzx/ndisc".to_string()]);
         // Already archived through the qualified entry: no duplicate written.
-        set_archived(&d, "xjmzx", "ndisc", true).unwrap();
+        set_archived(&d, "xjmzx", "ndisc", false, true).unwrap();
         assert_eq!(load(&d).unwrap().archived, vec!["xjmzx/ndisc".to_string()]);
+    }
+
+    #[test]
+    fn archiving_a_shared_name_leaves_its_namesake_alone() {
+        let d = scratch("shared");
+        set_archived(&d, "macos-node", "nping", true, true).unwrap();
+        let c = load(&d).unwrap();
+        assert!(c.is_archived("macos-node", "nping"));
+        assert!(!c.is_archived("xjmzx", "nping"));
+        set_archived(&d, "macos-node", "nping", true, false).unwrap();
+        assert!(load(&d).unwrap().archived.is_empty());
     }
 
     #[test]

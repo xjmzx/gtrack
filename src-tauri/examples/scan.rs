@@ -39,12 +39,15 @@ fn main() {
     }
     let mut rows = gtrack_lib::scan::scan(&cfg, fetch);
     // Group contiguously, or a group's header prints once per run of rows.
-    rows.sort_by(|a, b| (&a.group, &a.name).cmp(&(&b.group, &b.name)));
+    // Archives last, as the window has them, under a heading of their own.
+    let is_archived = |r: &gtrack_lib::scan::RepoStatus| r.flags.iter().any(|f| f == "archive");
+    rows.sort_by(|a, b| (is_archived(a), &a.group, &a.name).cmp(&(is_archived(b), &b.group, &b.name)));
 
     let mut group = String::new();
     for r in &rows {
-        if r.group != group {
-            group = r.group.clone();
+        let heading = if is_archived(r) { "archived" } else { r.group.as_str() };
+        if heading != group {
+            group = heading.to_string();
             println!("\n== {group}");
         }
         let v = [&r.versions.package, &r.versions.cargo, &r.versions.tauri]

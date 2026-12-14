@@ -71,6 +71,10 @@ The one file the window writes is gtrack's own: the archive toggle on each row
 (hover, then click twice) adds the repo to — or takes it off — the `archived`
 list in `gtrack.json`. The repository itself is never touched.
 
+Archived repos list together at the bottom, above the retired ones, rather than
+in their groups. **Archived** is finished and still on disk, where it always
+was. **Retired** is deleted, and only a note.
+
 ## Configuration
 
 `gtrack.json` in the app config directory holds the roots to scan and the group

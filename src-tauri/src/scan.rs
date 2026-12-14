@@ -861,6 +861,11 @@ pub fn root_of(cfg: &Config, path: &Path) -> Option<String> {
     discover(cfg).into_iter().find(|(p, _)| p == path).map(|(_, r)| r)
 }
 
+/// Whether another root holds a repository of the same name.
+pub fn name_is_shared(cfg: &Config, path: &Path) -> bool {
+    discover(cfg).iter().any(|(p, _)| p != path && p.file_name() == path.file_name())
+}
+
 pub fn scan_one(cfg: &Config, path: &Path, fetch: bool) -> Option<RepoStatus> {
     let repos = discover(cfg);
     let (found, root_label) = repos.iter().find(|(p, _)| p == path)?;
