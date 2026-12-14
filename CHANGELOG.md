@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Unpushed work on an archive is grey, not amber.** An archived repo cannot
+  take a push, so `14 unpushed` there is a fact and not a chore. It is still
+  shown, because those commits may exist nowhere else. Uncommitted edits on an
+  archive stay amber.
+
 ## v0.1.20
 
 - **A root can be a mirror folder, and then the folder decides.** Every repo in

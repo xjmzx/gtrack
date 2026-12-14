@@ -120,12 +120,33 @@ function rowHint(text: string, r: RepoStatus): string | undefined {
   return undefined;
 }
 
+/** The chip's colour.
+ *
+ *  Anything not an alert and not a named state is local work — dirty,
+ *  unpushed, behind — and wears the amber of the `dirty` state, faint fill and
+ *  full text, the way `clean` wears its green. The chip carries the state now
+ *  that the row no longer does. Two declarations change what that work means.
+ *  On a held repo it is expected rather than owed, so it takes the hold mauve:
+ *  amber there would read as a chore, which the declaration exists to undo. On
+ *  an archive, unpushed work has nowhere to go and takes the archive's grey —
+ *  still shown, since the commits may exist nowhere else. Only unpushed:
+ *  uncommitted edits on an archive are still at risk, and stay amber. */
+export function flagTone(text: string, held = false, archived = false): string {
+  if (ALERT_FLAGS.has(text)) return "bg-alert/20 text-alert";
+  const state = STATE_FLAGS[text];
+  if (state) return state.tone;
+  if (held) return "bg-mauve/15 text-mauve";
+  if (archived && /^\d+ unpushed( tags?)?$/.test(text)) return STATE_FLAGS.archive.tone;
+  return "bg-warn/15 text-warn";
+}
+
 function Flag({
   text,
   remoteKind,
   hintOverride,
   dim = false,
   held = false,
+  archived = false,
 }: {
   text: string;
   remoteKind: RemoteKind;
@@ -134,17 +155,11 @@ function Flag({
   dim?: boolean;
   /** The repo is declared no-push. */
   held?: boolean;
+  /** The repo is an archive, declared or derived. */
+  archived?: boolean;
 }) {
   const state = STATE_FLAGS[text];
-  // Anything not an alert and not a named state is local work — dirty,
-  // unpushed, behind — and wears the amber of the `dirty` state, faint fill
-  // and full text, the way `clean` wears its green. The chip carries the
-  // state now that the row no longer does. On a held repo the same work is
-  // expected rather than owed, so it takes the hold mauve instead: amber
-  // there would read as a chore, which the declaration exists to undo.
-  const tone = ALERT_FLAGS.has(text)
-    ? "bg-alert/20 text-alert"
-    : (state?.tone ?? (held ? "bg-mauve/15 text-mauve" : "bg-warn/15 text-warn"));
+  const tone = flagTone(text, held, archived);
   // A per-remote override first, then the flag's own hint, then the alert
   // table — a chip with nothing to say still renders, it just has no title.
   const hint =
@@ -399,7 +414,7 @@ export function RepoRow({ r, zebra, first, last, visibility, accounts, fetchedAt
           <Flag text="clean" remoteKind={r.remoteKind} />
         ) : (
           r.flags.map((f) => (
-            <Flag key={f} text={f} remoteKind={r.remoteKind} hintOverride={rowHint(f, r)} held={sev === "hold"} />
+            <Flag key={f} text={f} remoteKind={r.remoteKind} hintOverride={rowHint(f, r)} held={sev === "hold"} archived={r.flags.includes("archive")} />
           ))
         )}
         {priv && (
