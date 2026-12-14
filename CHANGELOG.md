@@ -1,7 +1,16 @@
 # Changelog
 
-## Unreleased
+## v0.1.21
 
+- **Where a grasp push lands, on the group heading.** A group whose repos are
+  all on `nostr://` remotes shows their npub, shortened, and the server. Hover
+  for the npub in full, click to copy it. A repo whose address differs from the
+  heading's shows its own. Read from the remote, so it needs no network.
+- **A grasp mirror says when it is due.** `0.9.0 due` marks a mirror whose
+  GitHub checkout has a minor release the mirror lacks, and the heading counts
+  them, closed or open. Patches and betas do not count. After a fetch it also
+  catches a release whose commits arrived and whose tag did not. Both sides are
+  read as of their last fetch.
 - **Unpushed work on an archive is grey, not amber.** An archived repo cannot
   take a push, so `14 unpushed` there is a fact and not a chore. It is still
   shown, because those commits may exist nowhere else. Uncommitted edits on an

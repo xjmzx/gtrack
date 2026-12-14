@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { Archive, ArchiveRestore, KeyRound, Lock, RefreshCw } from "lucide-react";
+import { GraspAddressButton } from "./GraspAddress";
+import { rowAddress, type GraspAddress } from "../lib/grasp";
 import { cn } from "../lib/cn";
 import { severity, type RemoteKind, type RepoStatus } from "../lib/tauri";
 import { accountMemory, visibilityMemory, type Cache, type Shown } from "../lib/memory";
@@ -108,6 +110,10 @@ const UNPINNED_HINTS: Partial<Record<RemoteKind, string>> = {
 /** Hint for a visibility the app remembers rather than measured just now. */
 const REMEMBERED_HINT =
   "Private at the last fetch — remembered, not yet confirmed this session. Fetch to check again";
+
+/** What `due` asks for, and that it is an exception to the `no push` beside it. */
+export const dueHint = (v: string) =>
+  `GitHub has ${v} and this grasp mirror does not. Mirrors are pushed once per minor release: pull from GitHub here, then push main and the tag. As of the last fetch on both sides`;
 
 /** Hints computed from the row, for flags whose useful detail is data. */
 function rowHint(text: string, r: RepoStatus): string | undefined {
@@ -254,6 +260,8 @@ export interface RowProps {
   onFetch: (path: string) => void;
   /** Declare this repo archived, or take it back — gtrack.json only. */
   onArchive: (path: string, archived: boolean) => void;
+  /** The grasp address the group heading already shows, if any. */
+  heading?: GraspAddress | null;
 }
 
 /** The archive toggle: two clicks, the first only arms it.
@@ -303,11 +311,12 @@ function ArchiveToggle({ r, locked, onArchive }: { r: RepoStatus; locked: boolea
   );
 }
 
-export function RepoRow({ r, zebra, first, last, visibility, accounts, fetchedAt, busy, locked, onFetch, onArchive }: RowProps) {
+export function RepoRow({ r, zebra, first, last, visibility, accounts, fetchedAt, busy, locked, onFetch, onArchive, heading = null }: RowProps) {
   const sev = severity(r);
   const vis = visibilityMemory.shown(r, visibility);
   const priv = vis?.value === "private" ? vis : null;
   const verified = accountMemory.shown(r, accounts);
+  const address = rowAddress(r, heading);
   return (
     <div
       className={cn(
@@ -410,6 +419,8 @@ export function RepoRow({ r, zebra, first, last, visibility, accounts, fetchedAt
       </div>
 
       <div className="hidden md:flex items-center gap-1.5 min-w-0 overflow-hidden">
+        {/* First, and amber: the one thing on a held row that is owed. */}
+        {r.due && <Flag text={`${r.due} due`} remoteKind={r.remoteKind} hintOverride={dueHint(r.due)} />}
         {r.flags.length === 0 ? (
           <Flag text="clean" remoteKind={r.remoteKind} />
         ) : (
@@ -425,6 +436,9 @@ export function RepoRow({ r, zebra, first, last, visibility, accounts, fetchedAt
             hintOverride={priv.confirmed ? undefined : REMEMBERED_HINT}
           />
         )}
+        {/* Only where it differs from the heading. After the chips, not beside
+            the name: there it squeezed `nips` down to `ni…`. */}
+        {address && <GraspAddressButton a={address} />}
       </div>
     </div>
     </div>

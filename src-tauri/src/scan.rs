@@ -116,6 +116,14 @@ pub struct RepoStatus {
     /// successful fetch — empty otherwise, which means *not checked* as often
     /// as it means *none*.
     pub unpushed_tags: Vec<String>,
+    /// The tracked remote's own tag names, when a fetch just listed them.
+    /// Kept for `mirror`, and not sent to the window.
+    #[serde(skip)]
+    pub(crate) remote_tags: Option<Vec<String>>,
+    /// On a grasp mirror, the minor release its GitHub twin has and it does
+    /// not — see `mirror`. Not a flag: the row is `no push` by standing rule,
+    /// and this says the one deliberate push that rule allows for is owed.
+    pub due: Option<String>,
     /// `None` when no check was made: no fetch, a remote form whose key is
     /// not fixed, a host other than GitHub, or an owner publishing no keys.
     pub account: Option<AccountCheck>,
@@ -522,7 +530,7 @@ pub(crate) fn stale_locks(git_dir: &Path, depth: usize, out: &mut Vec<String>) {
     }
 }
 
-fn discover(cfg: &Config) -> Vec<(PathBuf, String)> {
+pub(crate) fn discover(cfg: &Config) -> Vec<(PathBuf, String)> {
     let mut found = Vec::new();
     for root in &cfg.roots {
         let root_path = crate::config::expand(&root.path);
@@ -740,13 +748,13 @@ fn inspect(path: &Path, root_label: &str, cfg: &Config, fetch: bool, keys: &KeyB
     } else {
         String::new()
     };
-    let unpushed_tags = if local_tags.trim().is_empty() {
-        Vec::new()
+    let listing = if local_tags.trim().is_empty() {
+        None
     } else {
         git(path, &["ls-remote", "--tags", &remote_name])
-            .map(|listing| unpushed_tags(&local_tags, &listing))
-            .unwrap_or_default()
     };
+    let unpushed_tags = listing.as_deref().map(|l| unpushed_tags(&local_tags, l)).unwrap_or_default();
+    let remote_tags = listing.as_deref().map(|l| remote_tag_names(l).into_iter().map(str::to_string).collect());
 
     let (mut ahead, mut behind) = (0u32, 0u32);
     if let Some(up) = upstream.as_deref() {
@@ -820,7 +828,9 @@ fn inspect(path: &Path, root_label: &str, cfg: &Config, fetch: bool, keys: &KeyB
         branch, upstream, remote, remote_kind,
         ahead, behind, dirty, fetched, fetch_error, visibility,
         versions, latest_tag, tag_date, commits_since_tag,
-        locks, unpushed_tags,
+        locks, unpushed_tags, remote_tags,
+        // Worked out once every row is in: it compares two of them.
+        due: None,
         // A pass is reported only when the fetch succeeded. A key matching its
         // owner while the fetch failed says nothing reassuring about the repo,
         // and a green key beside a red `unreachable` would read as one.
@@ -852,9 +862,12 @@ pub fn root_of(cfg: &Config, path: &Path) -> Option<String> {
 }
 
 pub fn scan_one(cfg: &Config, path: &Path, fetch: bool) -> Option<RepoStatus> {
-    let (found, root_label) = discover(cfg).into_iter().find(|(p, _)| p == path)?;
+    let repos = discover(cfg);
+    let (found, root_label) = repos.iter().find(|(p, _)| p == path)?;
     // A key book of its own: one owner's keys, fetched once, then dropped.
-    Some(inspect(&found, &root_label, cfg, fetch, &KeyBook::default()))
+    let mut row = inspect(found, root_label, cfg, fetch, &KeyBook::default());
+    crate::mirror::mark_due(cfg, &repos, std::slice::from_mut(&mut row));
+    Some(row)
 }
 
 /// Scan every configured root. Local inspection is cheap and runs in order;
@@ -866,7 +879,9 @@ pub fn scan(cfg: &Config, fetch: bool) -> Vec<RepoStatus> {
     // repositories are checked, and never carried over to the next scan.
     let keys = KeyBook::default();
     if !fetch {
-        return repos.iter().map(|(p, r)| inspect(p, r, cfg, false, &keys)).collect();
+        let mut out: Vec<RepoStatus> = repos.iter().map(|(p, r)| inspect(p, r, cfg, false, &keys)).collect();
+        crate::mirror::mark_due(cfg, &repos, &mut out);
+        return out;
     }
 
     const LANES: usize = 8;
@@ -885,6 +900,8 @@ pub fn scan(cfg: &Config, fetch: bool) -> Vec<RepoStatus> {
             }
         }
     });
+    // After every lane is done, so both halves of each pair are as fetched.
+    crate::mirror::mark_due(cfg, &repos, &mut out);
     out.sort_by(|a, b| a.name.cmp(&b.name));
     out
 }
@@ -1162,7 +1179,7 @@ mod tests {
             visibility: Some(Visibility::Private), account: Some(AccountCheck::Owner),
             versions: Versions::default(),
             latest_tag: Some("v1".into()), tag_date: None, commits_since_tag: None,
-            locks: vec![], unpushed_tags: vec!["v1".into()], authenticates_as: Some("adjmx".into()),
+            locks: vec![], unpushed_tags: vec!["v1".into()], remote_tags: None, due: Some("0.9.0".into()), authenticates_as: Some("adjmx".into()),
             flags: vec![], declared_archive: true,
         };
         let j = serde_json::to_value(&r).unwrap();
@@ -1170,6 +1187,7 @@ mod tests {
             assert!(j.get(key).is_some(), "missing camelCase key `{key}` — the webview would read undefined");
         }
         assert!(j.get("latest_tag").is_none(), "snake_case key leaked through");
+        assert_eq!(j["due"], "0.9.0");
         assert_eq!(j["visibility"], "private");
         assert_eq!(j["account"], "owner");
     }

@@ -83,7 +83,9 @@ A repo is listed under the named group that claims it, otherwise under its
 root. **In a root marked `"mirror": true` the folder decides instead:** every
 repo there is listed under that root and is `no push`. It is for nostr mirrors,
 which share their names with the GitHub checkouts and publish a signed event on
-every push. `~/code_ngit` is one by default.
+every push. `~/code_ngit` is one by default. The heading shows the npub and
+server they share, and a mirror missing a minor release that its GitHub checkout
+has says so (`0.9.0 due`).
 
 Entries in `archived` and `no_push` are repository names. A bare name
 (`ndisc`) applies to every repo of that name in any root; `root/name`

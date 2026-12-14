@@ -51,6 +51,10 @@ export interface RepoStatus {
   /** Local tags the tracked remote lacks. Checked only after a successful
    *  fetch, so empty means "none" or "not checked" — the banner says which. */
   unpushedTags: string[];
+  /** On a grasp mirror, the minor release its GitHub twin has and it does not.
+   *  Not a flag, for the reason `visibility` is not: the row is `no push` by
+   *  rule, and `bucket` must keep reading it as held. */
+  due: string | null;
   account: AccountCheck | null;
   /** The account the key belongs to, when known: the owner on a pass, the
    *  other account on a mismatch if this scan saw its keys. */

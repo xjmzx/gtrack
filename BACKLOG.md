@@ -79,7 +79,10 @@ touching the GitHub checkout of the same name.
   Linux.~~ Built 2026-12-14: it is a default root and a mirror folder, so
   everything in it lists under `ngit` and is `no push`. Linux needs
   0.1.20 and no config.
-- **The npub address on the row**, so it is visible where a local push lands:
+- ~~**The npub address on the row**~~ Built 2026-12-14 (0.1.21), on the group
+  heading, with a row showing its own only where it differs. No tab of its own:
+  seven of eight repos share one address, and grasp repos are still `mine`.
+  As first written, so it is visible where a local push lands:
   the npub (shortened, full on hover, click to copy), the grasp server and the
   repo name. All of it is in the remote, so this needs no network call. Two
   forms exist: `nostr://<npub>/<relay>/<repo>` and
@@ -88,8 +91,12 @@ touching the GitHub checkout of the same name.
 
 ### Proposed, not agreed
 
-- **Is the mirror in step with its GitHub twin?** Two checkouts of one project
-  can drift with each reading `clean` against its own remote. Comparing their
-  commits is local, and it is the one thing neither row can say alone.
+- ~~**Is the mirror in step with its GitHub twin?**~~ Built 2026-12-14 (0.1.21)
+  as `N due`, and narrower than written here: a mirror is meant to lag between
+  minor releases, so only a missing minor release is said. Betas are left out;
+  which of them belong on grasp is a decision no tag records.
+- **A grasp tab**, only if grasp is used for more than mirroring: issues and
+  patches from other people, or which relays and servers hold a repo. That means
+  talking to relays, which gtrack does not do today.
 - **An export of what gtrack knows** (hosting, version, latest tag) for nref to
   read, if nref does not read the checkouts' remotes itself.

@@ -328,7 +328,7 @@ impl Config {
     }
 
     /// Whether the root with this heading holds mirrors.
-    fn is_mirror_root(&self, root: &str) -> bool {
+    pub(crate) fn is_mirror_root(&self, root: &str) -> bool {
         self.roots.iter().any(|r| r.mirror && r.heading() == root)
     }
 

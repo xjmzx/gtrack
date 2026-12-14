@@ -215,6 +215,13 @@ the groups and the `no_push` list (`Config::heading_for`, `is_no_push`).
 config. A config that lists `roots` loses that default unless it repeats it with
 `"mirror": true`.
 
+**`due` compares two rows (0.1.21).** `mirror.rs` fills it in after every row is
+inspected, never inside `inspect`, or a fetching scan would compare a fresh
+mirror with a twin another lane had not fetched yet. The twin is the same-named
+checkout that *contains the mirror's commit*: `nping` exists under two accounts
+and the name alone picks the wrong one. It is a field and not a flag, so
+`bucket` keeps reading the row as held. The rule it follows is in SUITE.md.
+
 ## The upstream tab is a different question, not a second copy
 
 `upstream` in `gtrack.json` (default root `~/code`, `inactive_days` 365) lists

@@ -48,7 +48,7 @@ function repo(over: Partial<RepoStatus> = {}): RepoStatus {
     tagDate: null,
     commitsSinceTag: null,
     locks: [],
-    unpushedTags: [],
+    unpushedTags: [], due: null,
     declaredArchive: false,
     account: null,
     authenticatesAs: null,

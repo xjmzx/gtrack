@@ -60,7 +60,10 @@ fn main() {
         println!(
             "  {:<24} {:<14} {:<18} {:<4} {}{private}",
             r.name, v, tag, since,
-            if r.flags.is_empty() { "clean".to_string() } else { r.flags.join(", ") }
+            // Beside the flags too: the row is `no push` either way.
+            r.due.iter().map(|v| format!("{v} due")).chain(
+                if r.flags.is_empty() { vec!["clean".to_string()] } else { r.flags.clone() }
+            ).collect::<Vec<_>>().join(", ")
         );
     }
     // An archive is a state, not a finding: counting it as one would report a

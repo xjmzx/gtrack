@@ -21,6 +21,8 @@ import {
 } from "./lib/tauri";
 import { barClip, RepoRow } from "./components/RepoRow";
 import { UpstreamView } from "./components/UpstreamView";
+import { GraspAddressButton } from "./components/GraspAddress";
+import { groupAddress } from "./lib/grasp";
 
 // Suite rule: the version chip shows only major.minor.patch; any pre-release
 // suffix drops to the tooltip so the chip keeps a fixed width.
@@ -207,6 +209,14 @@ export default function App() {
   // measured, and the dimmed keys already speak for the memory.
   const verified = useMemo(() => repos.filter((r) => r.account === "owner").length, [repos]);
   const total = useMemo(() => counts(repos), [repos]);
+
+  // From every repo, not the filtered ones: a heading's address is a fact about
+  // the group and must not change with the filter.
+  const addresses = useMemo(() => {
+    const by = new Map<string, RepoStatus[]>();
+    for (const r of repos) by.set(r.group, [...(by.get(r.group) ?? []), r]);
+    return new Map([...by].map(([label, rows]) => [label, groupAddress(rows)]));
+  }, [repos]);
 
   const grouped = useMemo(() => {
     const by = new Map<string, RepoStatus[]>();
@@ -398,12 +408,25 @@ export default function App() {
           // the collapse state rather than hiding the results behind it.
           const isOpen = filter !== "all" || !collapsed.has(label);
           const c = counts(rows);
+          const address = addresses.get(label) ?? null;
+          const due = rows.filter((r) => r.due).length;
           return (
             <section key={label}>
-              <button
+              {/* A row holding the toggle, not the toggle itself: the address
+                  is a button of its own, and one cannot sit inside another.
+                  The whole strip still toggles for the mouse. */}
+              <div
                 onClick={() => toggle(label)}
-                className="w-full sticky top-0 z-10 bg-panel/95 backdrop-blur px-2 py-1.5 flex items-center gap-2 border-y border-surface/60 hover:bg-surface/60 transition-colors text-left"
+                className="w-full sticky top-0 z-10 bg-panel/95 backdrop-blur px-2 py-1.5 flex items-center gap-2 border-y border-surface/60 hover:bg-surface/60 transition-colors cursor-pointer"
               >
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggle(label);
+                  }}
+                  aria-expanded={isOpen}
+                  className="flex items-center gap-2 shrink-0 text-left"
+                >
                 <span className="flex items-center gap-1.5 shrink-0">
                   <GroupDot sev={groupSeverity(rows)} />
                   {isOpen ? (
@@ -413,11 +436,24 @@ export default function App() {
                   )}
                 </span>
                 <span className="text-xs uppercase tracking-wider text-fg/80 font-medium">{label}</span>
+                </button>
+                {address && (
+                  <span className="min-w-0 flex" onClick={(e) => e.stopPropagation()}>
+                    <GraspAddressButton a={address} />
+                  </span>
+                )}
                 {/* Collapsing hides detail, never signal: a closed group still
                     says how much inside it needs looking at. */}
                 {/* A breakdown, not an alarm: a group of ten with one bad
                     remote should not look the same as one that is all bad. */}
                 <span className="ml-auto flex items-center gap-1.5 text-[11px] font-mono tabular-nums">
+                  {/* In words, since it is not a share of the rows like the
+                      numbers beside it: these are counted under hold too. */}
+                  {due > 0 && (
+                    <span className="px-1.5 rounded bg-warn/15 text-warn shrink-0" title="Grasp mirrors without the newest minor release on GitHub">
+                      {due} due
+                    </span>
+                  )}
                   <Count n={c.clean} tone="bg-ok/15 text-ok" title={`${c.clean} clean`} />
                   <Count n={c.dirty} tone="bg-warn/15 text-warn" title={`${c.dirty} with local work`} />
                   <Count n={c.unpinned} tone="bg-mauve/15 text-mauve" title={`${c.unpinned} on an unpinned remote`} />
@@ -431,7 +467,7 @@ export default function App() {
                   <Count n={c.hold} tone="bg-mauve/15 text-mauve" title={`${c.hold} declared no-push`} />
                   <Count n={c.config} tone="bg-alert/25 text-alert font-semibold" title={`${c.config} needing a fix`} />
                 </span>
-              </button>
+              </div>
               {isOpen && rows.map((r, i) => (
                   <RepoRow
                     key={r.path}
@@ -446,6 +482,7 @@ export default function App() {
                     locked={anyBusy}
                     onFetch={(p) => void runOne(p)}
                     onArchive={(p, a) => void toggleArchive(p, a)}
+                    heading={address}
                   />
                 ))}
             </section>
